@@ -1,0 +1,113 @@
+package com.augiearistitosudiarto.studysync.data.source.firebase
+
+import com.augiearistitosudiarto.studysync.core.utils.Resource
+import com.augiearistitosudiarto.studysync.core.utils.resourceError
+import com.augiearistitosudiarto.studysync.data.model.Group
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.tasks.await
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class FirestoreGroupSource @Inject constructor(
+    private val firestore: FirebaseFirestore,
+) {
+    private val groupsCollection get() = firestore.collection("groups")
+    private val inviteCodesCollection get() = firestore.collection("inviteCodes")
+
+    fun createGroup(group: Group): Flow<Resource<Group>> = flow {
+        emit(Resource.Loading)
+        try {
+            val docRef = groupsCollection.document()
+            val newGroup = group.copy(id = docRef.id)
+            docRef.set(newGroup.toMap()).await()
+            inviteCodesCollection.document(newGroup.inviteCode.uppercase()).set(
+                mapOf("groupId" to newGroup.id),
+            ).await()
+            emit(Resource.Success(newGroup))
+        } catch (e: Exception) {
+            emit(resourceError("Gagal membuat grup", e))
+        }
+    }
+
+    fun getGroupsByMember(uid: String): Flow<Resource<List<Group>>> = callbackFlow {
+        trySend(Resource.Loading)
+        val listener = groupsCollection
+            .whereArrayContains("members", uid)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    trySend(resourceError("Gagal memuat grup", error))
+                    return@addSnapshotListener
+                }
+                val groups = snapshot?.documents?.map { it.toGroup() } ?: emptyList()
+                trySend(Resource.Success(groups.sortedByDescending { it.updatedAt.seconds }))
+            }
+        awaitClose { listener.remove() }
+    }
+
+    fun getGroup(groupId: String): Flow<Resource<Group>> = flow {
+        emit(Resource.Loading)
+        try {
+            val snapshot = groupsCollection.document(groupId).get().await()
+            if (snapshot.exists()) {
+                emit(Resource.Success(snapshot.toGroup()))
+            } else {
+                emit(Resource.Error("Grup tidak ditemukan"))
+            }
+        } catch (e: Exception) {
+            emit(resourceError("Gagal memuat grup", e))
+        }
+    }
+
+    fun getGroupByInviteCode(code: String): Flow<Resource<Group>> = flow {
+        emit(Resource.Loading)
+        try {
+            val inviteDoc = inviteCodesCollection.document(code.uppercase()).get().await()
+            if (!inviteDoc.exists()) {
+                emit(Resource.Error("Kode tidak ditemukan"))
+                return@flow
+            }
+            val groupId = inviteDoc.getString("groupId").orEmpty()
+            emit(Resource.Success(Group(id = groupId, inviteCode = code.uppercase())))
+        } catch (e: Exception) {
+            emit(resourceError("Gagal mencari grup", e))
+        }
+    }
+
+    fun joinGroup(groupId: String, uid: String): Flow<Resource<Unit>> = flow {
+        emit(Resource.Loading)
+        try {
+            groupsCollection.document(groupId).update(
+                mapOf(
+                    "members" to FieldValue.arrayUnion(uid),
+                    "updatedAt" to Timestamp.now(),
+                ),
+            ).await()
+            emit(Resource.Success(Unit))
+        } catch (e: Exception) {
+            emit(resourceError("Gagal bergabung ke grup", e))
+        }
+    }
+
+    fun removeMember(groupId: String, uid: String): Flow<Resource<Unit>> = flow {
+        emit(Resource.Loading)
+        try {
+            groupsCollection.document(groupId).update(
+                mapOf(
+                    "members" to FieldValue.arrayRemove(uid),
+                    "admins" to FieldValue.arrayRemove(uid),
+                    "updatedAt" to Timestamp.now(),
+                ),
+            ).await()
+            emit(Resource.Success(Unit))
+        } catch (e: Exception) {
+            emit(resourceError("Gagal menghapus anggota", e))
+        }
+    }
+}

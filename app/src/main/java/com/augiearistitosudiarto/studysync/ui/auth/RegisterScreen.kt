@@ -26,6 +26,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.augiearistitosudiarto.studysync.core.utils.AuthField
 import com.augiearistitosudiarto.studysync.core.ui.components.AppButton
 import com.augiearistitosudiarto.studysync.core.ui.components.AppTextField
 import com.augiearistitosudiarto.studysync.core.ui.components.AuthBranding
@@ -68,16 +69,24 @@ fun RegisterScreen(
 
             AppTextField(
                 value = name,
-                onValueChange = { name = it },
+                onValueChange = {
+                    name = it
+                    viewModel.clearFieldError(AuthField.Name)
+                },
                 label = "Nama",
+                error = uiState.fieldErrors.name,
             )
 
             Spacer(modifier = Modifier.height(Dimens.sectionGap))
 
             AppTextField(
                 value = email,
-                onValueChange = { email = it },
+                onValueChange = {
+                    email = it
+                    viewModel.clearFieldError(AuthField.Email)
+                },
                 label = "Email",
+                error = uiState.fieldErrors.email,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
             )
 
@@ -85,8 +94,12 @@ fun RegisterScreen(
 
             AppTextField(
                 value = password,
-                onValueChange = { password = it },
+                onValueChange = {
+                    password = it
+                    viewModel.clearFieldError(AuthField.Password)
+                },
                 label = "Password",
+                error = uiState.fieldErrors.password,
                 visualTransformation = if (passwordVisible) {
                     VisualTransformation.None
                 } else {
@@ -106,8 +119,12 @@ fun RegisterScreen(
 
             AppTextField(
                 value = confirmPassword,
-                onValueChange = { confirmPassword = it },
+                onValueChange = {
+                    confirmPassword = it
+                    viewModel.clearFieldError(AuthField.ConfirmPassword)
+                },
                 label = "Konfirmasi Password",
+                error = uiState.fieldErrors.confirmPassword,
                 visualTransformation = if (passwordVisible) {
                     VisualTransformation.None
                 } else {
@@ -120,10 +137,6 @@ fun RegisterScreen(
             AppButton(
                 text = "Daftar",
                 onClick = { viewModel.register(name, email, password, confirmPassword) },
-                enabled = name.isNotBlank() &&
-                    email.isNotBlank() &&
-                    password.isNotBlank() &&
-                    confirmPassword.isNotBlank(),
             )
 
             Spacer(modifier = Modifier.height(Dimens.sectionGapLarge))

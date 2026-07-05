@@ -7,6 +7,6 @@ data class User(
     val name: String = "",
     val email: String = "",
     val photoUrl: String? = null,
-    val fcmToken: String? = null,
+    val fcmToken: String? = null, // stored in userPrivate/{uid}, not in users collection
     val createdAt: Timestamp = Timestamp.now(),
 )

@@ -4,14 +4,13 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.augiearistitosudiarto.studysync.core.utils.Resource
-import com.augiearistitosudiarto.studysync.core.utils.toUserMessage
 import com.augiearistitosudiarto.studysync.core.utils.userMessage
 import com.augiearistitosudiarto.studysync.data.model.User
 import com.augiearistitosudiarto.studysync.data.repository.AuthRepository
-import com.augiearistitosudiarto.studysync.data.source.firebase.FirebaseStorageSource
 import com.augiearistitosudiarto.studysync.domain.usecase.auth.LogoutUseCase
 import com.augiearistitosudiarto.studysync.domain.usecase.profile.GetUserUseCase
 import com.augiearistitosudiarto.studysync.domain.usecase.profile.UpdateUserUseCase
+import com.augiearistitosudiarto.studysync.domain.usecase.storage.UploadAvatarUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,7 +31,7 @@ class ProfileViewModel @Inject constructor(
     getUserUseCase: GetUserUseCase,
     private val updateUserUseCase: UpdateUserUseCase,
     private val logoutUseCase: LogoutUseCase,
-    private val storageSource: FirebaseStorageSource,
+    private val uploadAvatarUseCase: UploadAvatarUseCase,
 ) : ViewModel() {
 
     private val uid = authRepository.currentUser()?.uid.orEmpty()
@@ -59,12 +58,15 @@ class ProfileViewModel @Inject constructor(
             var photoUrl = current.photoUrl
             if (photoUri != null) {
                 var uploadFailed = false
-                storageSource.uploadFile("avatars/$uid/avatar.jpg", photoUri).collect { result ->
-                    result.onSuccess { photoUrl = it }
-                        .onFailure { e ->
-                            _error.value = e.toUserMessage("Gagal mengunggah foto")
+                uploadAvatarUseCase(uid, photoUri).collect { result ->
+                    when (result) {
+                        is Resource.Success -> photoUrl = result.data
+                        is Resource.Error -> {
+                            _error.value = result.userMessage("Gagal mengunggah foto")
                             uploadFailed = true
                         }
+                        is Resource.Loading -> Unit
+                    }
                 }
                 if (uploadFailed) {
                     _isSaving.value = false

@@ -1,33 +1,37 @@
 package com.augiearistitosudiarto.studysync.ui.auth
 
 import android.util.Log
+import androidx.activity.ComponentActivity
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.augiearistitosudiarto.studysync.BuildConfig
+import com.augiearistitosudiarto.studysync.core.utils.AuthField
+import com.augiearistitosudiarto.studysync.core.utils.AuthFieldErrors
 import com.augiearistitosudiarto.studysync.core.utils.Resource
 import com.augiearistitosudiarto.studysync.core.utils.toUserMessage
 import com.augiearistitosudiarto.studysync.core.utils.userMessage
+import com.augiearistitosudiarto.studysync.core.utils.validateLogin
+import com.augiearistitosudiarto.studysync.core.utils.validateRegister
 import com.augiearistitosudiarto.studysync.domain.usecase.auth.GetAuthStateUseCase
 import com.augiearistitosudiarto.studysync.domain.usecase.auth.GoogleSignInUseCase
 import com.augiearistitosudiarto.studysync.domain.usecase.auth.LoginUseCase
 import com.augiearistitosudiarto.studysync.domain.usecase.auth.LogoutUseCase
 import com.augiearistitosudiarto.studysync.domain.usecase.auth.RegisterUseCase
-import com.augiearistitosudiarto.studysync.domain.usecase.profile.UpdateFcmTokenUseCase
-import com.google.firebase.messaging.FirebaseMessaging
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 
 data class AuthUiState(
     val isLoading: Boolean = false,
     val isLoggedIn: Boolean = false,
+    val authResolved: Boolean = false,
     val isRegistered: Boolean = false,
     val error: String? = null,
+    val fieldErrors: AuthFieldErrors = AuthFieldErrors(),
 )
 
 @HiltViewModel
@@ -37,7 +41,6 @@ class AuthViewModel @Inject constructor(
     private val logoutUseCase: LogoutUseCase,
     private val getAuthStateUseCase: GetAuthStateUseCase,
     private val googleSignInUseCase: GoogleSignInUseCase,
-    private val updateFcmTokenUseCase: UpdateFcmTokenUseCase,
     private val googleSignInHelper: GoogleSignInHelper,
 ) : ViewModel() {
 
@@ -47,19 +50,27 @@ class AuthViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             getAuthStateUseCase().collect { user ->
-                _uiState.update { it.copy(isLoggedIn = user != null) }
-                if (user != null) syncFcmToken(user.uid)
+                _uiState.update {
+                    it.copy(
+                        isLoggedIn = user != null,
+                        authResolved = true,
+                    )
+                }
             }
         }
     }
 
     fun login(email: String, password: String) {
+        val fieldErrors = validateLogin(email, password)
+        if (fieldErrors.hasErrors()) {
+            _uiState.update { it.copy(fieldErrors = fieldErrors) }
+            return
+        }
         viewModelScope.launch {
             loginUseCase(email.trim(), password).collect { result ->
                 when (result) {
                     is Resource.Loading -> _uiState.update { it.copy(isLoading = true, error = null) }
                     is Resource.Success -> {
-                        syncFcmToken(result.data.uid)
                         _uiState.update { it.copy(isLoading = false, isLoggedIn = true, error = null) }
                     }
                     is Resource.Error -> _uiState.update {
@@ -71,8 +82,9 @@ class AuthViewModel @Inject constructor(
     }
 
     fun register(name: String, email: String, password: String, confirmPassword: String = password) {
-        if (password != confirmPassword) {
-            _uiState.update { it.copy(error = "Konfirmasi password tidak cocok") }
+        val fieldErrors = validateRegister(name, email, password, confirmPassword)
+        if (fieldErrors.hasErrors()) {
+            _uiState.update { it.copy(fieldErrors = fieldErrors) }
             return
         }
         viewModelScope.launch {
@@ -80,7 +92,6 @@ class AuthViewModel @Inject constructor(
                 when (result) {
                     is Resource.Loading -> _uiState.update { it.copy(isLoading = true, error = null) }
                     is Resource.Success -> {
-                        syncFcmToken(result.data.uid)
                         _uiState.update {
                             it.copy(isLoading = false, isLoggedIn = true, isRegistered = true, error = null)
                         }
@@ -93,12 +104,36 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    fun signInWithGoogleAccount() {
+    fun signInWithGoogleAccount(activity: ComponentActivity) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
-            googleSignInHelper.signIn(BuildConfig.GOOGLE_WEB_CLIENT_ID)
-                .onSuccess { signInWithGoogle(it) }
+            googleSignInHelper.signIn(activity)
+                .onSuccess { idToken ->
+                    googleSignInUseCase(idToken).collect { result ->
+                        when (result) {
+                            is Resource.Loading -> Unit
+                            is Resource.Success -> {
+                                _uiState.update {
+                                    it.copy(isLoading = false, isLoggedIn = true, error = null)
+                                }
+                            }
+                            is Resource.Error -> {
+                                _uiState.update {
+                                    it.copy(
+                                        isLoading = false,
+                                        error = result.userMessage("Gagal masuk dengan Google"),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 .onFailure { error ->
+                    if (error is GetCredentialCancellationException) {
+                        _uiState.update { it.copy(isLoading = false) }
+                        return@launch
+                    }
+                    Log.w("AuthViewModel", "Google sign-in failed", error)
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -106,23 +141,6 @@ class AuthViewModel @Inject constructor(
                         )
                     }
                 }
-        }
-    }
-
-    fun signInWithGoogle(idToken: String) {
-        viewModelScope.launch {
-            googleSignInUseCase(idToken).collect { result ->
-                when (result) {
-                    is Resource.Loading -> _uiState.update { it.copy(isLoading = true, error = null) }
-                    is Resource.Success -> {
-                        syncFcmToken(result.data.uid)
-                        _uiState.update { it.copy(isLoading = false, isLoggedIn = true, error = null) }
-                    }
-                    is Resource.Error -> _uiState.update {
-                        it.copy(isLoading = false, error = result.userMessage("Gagal masuk dengan Google"))
-                    }
-                }
-            }
         }
     }
 
@@ -135,14 +153,16 @@ class AuthViewModel @Inject constructor(
         _uiState.update { it.copy(error = null) }
     }
 
-    private fun syncFcmToken(uid: String) {
-        viewModelScope.launch {
-            runCatching {
-                val token = FirebaseMessaging.getInstance().token.await()
-                updateFcmTokenUseCase(uid, token)
-            }.onFailure { error ->
-                Log.w("AuthViewModel", "FCM token sync failed", error)
+    fun clearFieldError(field: AuthField) {
+        _uiState.update { state ->
+            val errors = state.fieldErrors
+            val updated = when (field) {
+                AuthField.Name -> errors.copy(name = null)
+                AuthField.Email -> errors.copy(email = null)
+                AuthField.Password -> errors.copy(password = null)
+                AuthField.ConfirmPassword -> errors.copy(confirmPassword = null)
             }
+            state.copy(fieldErrors = updated)
         }
     }
 }

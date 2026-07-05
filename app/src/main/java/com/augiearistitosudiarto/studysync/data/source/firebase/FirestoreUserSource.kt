@@ -3,6 +3,7 @@ package com.augiearistitosudiarto.studysync.data.source.firebase
 import com.augiearistitosudiarto.studysync.core.utils.Resource
 import com.augiearistitosudiarto.studysync.core.utils.resourceError
 import com.augiearistitosudiarto.studysync.data.model.User
+import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.flow.Flow
@@ -16,6 +17,7 @@ class FirestoreUserSource @Inject constructor(
     private val firestore: FirebaseFirestore,
 ) {
     private val usersCollection get() = firestore.collection("users")
+    private val userPrivateCollection get() = firestore.collection("userPrivate")
 
     fun createUserIfAbsent(user: User): Flow<Resource<Unit>> = flow {
         emit(Resource.Loading)
@@ -55,8 +57,17 @@ class FirestoreUserSource @Inject constructor(
         }
     }
 
+    /**
+     * Menyimpan FCM token di `userPrivate/{uid}`.
+     * Dipisah dari koleksi `users` agar token tidak bisa dibaca user lain.
+     */
     suspend fun updateFcmToken(uid: String, token: String) {
-        usersCollection.document(uid).update("fcmToken", token).await()
+        userPrivateCollection.document(uid).set(mapOf("fcmToken" to token)).await()
+    }
+
+    /** Menghapus seluruh dokumen privat saat logout. */
+    suspend fun clearFcmToken(uid: String) {
+        userPrivateCollection.document(uid).delete().await()
     }
 
     fun updateUser(user: User): Flow<Resource<Unit>> = flow {
@@ -76,13 +87,24 @@ class FirestoreUserSource @Inject constructor(
                 emit(Resource.Success(emptyList()))
                 return@flow
             }
-            val users = uids.mapNotNull { uid ->
-                val snapshot = usersCollection.document(uid).get().await()
-                if (snapshot.exists()) snapshot.toUser() else null
-            }
+            val users = uids
+                .distinct()
+                .chunked(WHERE_IN_CHUNK_SIZE)
+                .flatMap { chunk ->
+                    usersCollection
+                        .whereIn(FieldPath.documentId(), chunk)
+                        .get()
+                        .await()
+                        .documents
+                        .mapNotNull { doc -> if (doc.exists()) doc.toUser() else null }
+                }
             emit(Resource.Success(users))
         } catch (e: Exception) {
             emit(resourceError("Gagal memuat anggota", e))
         }
+    }
+
+    private companion object {
+        const val WHERE_IN_CHUNK_SIZE = 10
     }
 }

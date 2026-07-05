@@ -6,13 +6,11 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.augiearistitosudiarto.studysync.core.utils.Resource
-import com.augiearistitosudiarto.studysync.core.utils.toUserMessage
 import com.augiearistitosudiarto.studysync.core.utils.userMessage
 import com.augiearistitosudiarto.studysync.data.model.Task
 import com.augiearistitosudiarto.studysync.data.model.User
-import com.augiearistitosudiarto.studysync.data.source.firebase.FirebaseStorageSource
-import com.augiearistitosudiarto.studysync.domain.usecase.group.GetGroupMembersUseCase
-import com.augiearistitosudiarto.studysync.domain.usecase.group.GetGroupUseCase
+import com.augiearistitosudiarto.studysync.domain.usecase.group.ObserveGroupMembersUseCase
+import com.augiearistitosudiarto.studysync.domain.usecase.storage.UploadTaskAttachmentUseCase
 import com.augiearistitosudiarto.studysync.domain.usecase.task.DeleteTaskUseCase
 import com.augiearistitosudiarto.studysync.domain.usecase.task.ObserveTaskUseCase
 import com.augiearistitosudiarto.studysync.domain.usecase.task.UpdateTaskUseCase
@@ -25,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -34,11 +33,10 @@ import javax.inject.Inject
 class TaskViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     observeTaskUseCase: ObserveTaskUseCase,
-    private val getGroupUseCase: GetGroupUseCase,
-    private val getGroupMembersUseCase: GetGroupMembersUseCase,
+    private val observeGroupMembersUseCase: ObserveGroupMembersUseCase,
     private val updateTaskUseCase: UpdateTaskUseCase,
     private val deleteTaskUseCase: DeleteTaskUseCase,
-    private val storageSource: FirebaseStorageSource,
+    private val uploadTaskAttachmentUseCase: UploadTaskAttachmentUseCase,
 ) : ViewModel() {
 
     private val groupId: String = checkNotNull(savedStateHandle["groupId"])
@@ -51,8 +49,9 @@ class TaskViewModel @Inject constructor(
         .flatMapLatest { observeTaskUseCase(groupId, columnId, taskId) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Resource.Loading)
 
-    private val _members = MutableStateFlow<List<User>>(emptyList())
-    val members: StateFlow<List<User>> = _members.asStateFlow()
+    val members: StateFlow<List<User>> = observeGroupMembersUseCase(groupId)
+        .map { result -> (result as? Resource.Success)?.data.orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _uploadProgress = MutableStateFlow<Float?>(null)
     val uploadProgress: StateFlow<Float?> = _uploadProgress.asStateFlow()
@@ -62,26 +61,6 @@ class TaskViewModel @Inject constructor(
 
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
-
-    init {
-        viewModelScope.launch {
-            getGroupUseCase(groupId).collect { groupResult ->
-                when (groupResult) {
-                    is Resource.Success -> {
-                        getGroupMembersUseCase(groupResult.data.members).collect { membersResult ->
-                            when (membersResult) {
-                                is Resource.Success -> _members.value = membersResult.data
-                                is Resource.Error -> _error.value = membersResult.userMessage("Gagal memuat anggota")
-                                is Resource.Loading -> Unit
-                            }
-                        }
-                    }
-                    is Resource.Error -> _members.value = emptyList()
-                    is Resource.Loading -> Unit
-                }
-            }
-        }
-    }
 
     fun updateTask(task: Task) {
         viewModelScope.launch {
@@ -109,27 +88,31 @@ class TaskViewModel @Inject constructor(
         val currentTask = (task.value as? Resource.Success)?.data ?: return
         viewModelScope.launch {
             _uploadProgress.value = 0f
-            var uploadFailed = false
-            storageSource.uploadFile(
-                path = "attachments/$groupId/${currentTask.id}/$filename",
+            uploadTaskAttachmentUseCase(
+                groupId = groupId,
+                taskId = currentTask.id,
+                filename = filename,
                 uri = uri,
                 onProgress = { _uploadProgress.value = it },
             ).collect { result ->
-                result.onSuccess { url ->
-                    val updated = currentTask.copy(attachments = currentTask.attachments + url)
-                    updateTaskUseCase(groupId, columnId, updated).collect { updateResult ->
-                        if (updateResult is Resource.Error) {
-                            _error.value = updateResult.userMessage("Gagal menyimpan lampiran")
+                when (result) {
+                    is Resource.Success -> {
+                        val latestTask = (task.value as? Resource.Success)?.data ?: currentTask
+                        val updated = latestTask.copy(attachments = latestTask.attachments + result.data)
+                        updateTaskUseCase(groupId, columnId, updated).collect { updateResult ->
+                            if (updateResult is Resource.Error) {
+                                _error.value = updateResult.userMessage("Gagal menyimpan lampiran")
+                            }
                         }
+                        _uploadProgress.value = null
                     }
-                    _uploadProgress.value = null
-                }.onFailure { e ->
-                    _error.value = e.toUserMessage("Gagal mengunggah file")
-                    _uploadProgress.value = null
-                    uploadFailed = true
+                    is Resource.Error -> {
+                        _error.value = result.userMessage("Gagal mengunggah file")
+                        _uploadProgress.value = null
+                    }
+                    is Resource.Loading -> Unit
                 }
             }
-            if (uploadFailed) return@launch
         }
     }
 

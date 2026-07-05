@@ -91,6 +91,7 @@ fun TaskDetailScreen(
     val context = LocalContext.current
 
     var editableTask by remember { mutableStateOf<Task?>(null) }
+    var isFormDirty by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
 
@@ -103,9 +104,11 @@ fun TaskDetailScreen(
         }
     }
 
-    LaunchedEffect(taskState) {
-        if (taskState is Resource.Success && editableTask == null) {
-            editableTask = (taskState as Resource.Success).data
+    LaunchedEffect((taskState as? Resource.Success)?.data?.id) {
+        (taskState as? Resource.Success)?.data?.let { loaded ->
+            if (!isFormDirty) {
+                editableTask = loaded
+            }
         }
     }
 
@@ -159,13 +162,19 @@ fun TaskDetailScreen(
                     ) {
                         AppTextField(
                             value = task.title,
-                            onValueChange = { editableTask = task.copy(title = it) },
+                            onValueChange = {
+                                isFormDirty = true
+                                editableTask = task.copy(title = it)
+                            },
                             label = "Judul",
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         AppTextField(
                             value = task.description,
-                            onValueChange = { editableTask = task.copy(description = it) },
+                            onValueChange = {
+                                isFormDirty = true
+                                editableTask = task.copy(description = it)
+                            },
                             label = "Deskripsi",
                             singleLine = false,
                             minLines = 3,
@@ -175,7 +184,10 @@ fun TaskDetailScreen(
                         AssigneePicker(
                             members = members,
                             selectedUid = task.assignedTo,
-                            onSelect = { editableTask = task.copy(assignedTo = it) },
+                            onSelect = {
+                                isFormDirty = true
+                                editableTask = task.copy(assignedTo = it)
+                            },
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Text("Prioritas", style = MaterialTheme.typography.titleMedium)
@@ -183,7 +195,10 @@ fun TaskDetailScreen(
                             TaskPriority.entries.forEachIndexed { index, p ->
                                 SegmentedButton(
                                     selected = task.priority == p,
-                                    onClick = { editableTask = task.copy(priority = p) },
+                                    onClick = {
+                                        isFormDirty = true
+                                        editableTask = task.copy(priority = p)
+                                    },
                                     shape = SegmentedButtonDefaults.itemShape(index, TaskPriority.entries.size),
                                 ) {
                                     Text(
@@ -275,6 +290,7 @@ fun TaskDetailScreen(
                 TextButton(onClick = {
                     datePickerState.selectedDateMillis?.let { millis ->
                         editableTask = editableTask?.copy(deadline = Timestamp(Date(millis)))
+                        isFormDirty = true
                     }
                     showDatePicker = false
                 }) { Text("OK") }

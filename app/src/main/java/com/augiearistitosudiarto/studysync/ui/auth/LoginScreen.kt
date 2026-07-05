@@ -1,5 +1,6 @@
 package com.augiearistitosudiarto.studysync.ui.auth
 
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -29,6 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.augiearistitosudiarto.studysync.core.utils.AuthField
 import com.augiearistitosudiarto.studysync.core.ui.components.AppButton
 import com.augiearistitosudiarto.studysync.core.ui.components.AppTextField
 import com.augiearistitosudiarto.studysync.core.ui.components.AuthBranding
@@ -42,6 +45,7 @@ fun LoginScreen(
     viewModel: AuthViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val activity = LocalContext.current as ComponentActivity
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
@@ -69,8 +73,12 @@ fun LoginScreen(
 
             AppTextField(
                 value = email,
-                onValueChange = { email = it },
+                onValueChange = {
+                    email = it
+                    viewModel.clearFieldError(AuthField.Email)
+                },
                 label = "Email",
+                error = uiState.fieldErrors.email,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
             )
 
@@ -78,8 +86,12 @@ fun LoginScreen(
 
             AppTextField(
                 value = password,
-                onValueChange = { password = it },
+                onValueChange = {
+                    password = it
+                    viewModel.clearFieldError(AuthField.Password)
+                },
                 label = "Password",
+                error = uiState.fieldErrors.password,
                 visualTransformation = if (passwordVisible) {
                     VisualTransformation.None
                 } else {
@@ -100,13 +112,12 @@ fun LoginScreen(
             AppButton(
                 text = "Masuk",
                 onClick = { viewModel.login(email, password) },
-                enabled = email.isNotBlank() && password.isNotBlank(),
             )
 
             Spacer(modifier = Modifier.height(Dimens.sectionGap))
 
             OutlinedButton(
-                onClick = viewModel::signInWithGoogleAccount,
+                onClick = { viewModel.signInWithGoogleAccount(activity) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(Dimens.buttonHeight),

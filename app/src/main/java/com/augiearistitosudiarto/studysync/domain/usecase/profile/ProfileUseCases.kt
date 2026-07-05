@@ -18,10 +18,20 @@ class UpdateUserUseCase @Inject constructor(
     operator fun invoke(user: User): Flow<Resource<Unit>> = userRepository.updateUser(user)
 }
 
+/** Menyimpan FCM registration token ke Firestore `userPrivate/{uid}`. */
 class UpdateFcmTokenUseCase @Inject constructor(
     private val userRepository: UserRepository,
 ) {
     suspend operator fun invoke(uid: String, token: String) {
         userRepository.updateFcmToken(uid, token)
+    }
+}
+
+/** Menghapus FCM token saat logout agar device tidak menerima notif akun lama. */
+class ClearFcmTokenUseCase @Inject constructor(
+    private val userRepository: UserRepository,
+) {
+    suspend operator fun invoke(uid: String) {
+        userRepository.clearFcmToken(uid)
     }
 }

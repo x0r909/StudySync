@@ -1,13 +1,17 @@
 package com.augiearistitosudiarto.studysync.core.utils
 
 import com.google.firebase.Timestamp
-import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-private val displayDateFormat = SimpleDateFormat("d MMM yyyy", Locale("id", "ID"))
+private val displayDateFormatter = DateTimeFormatter
+    .ofPattern("d MMM yyyy", Locale("id", "ID"))
+    .withZone(ZoneId.systemDefault())
 
 fun Timestamp.toRelativeString(): String {
     val now = System.currentTimeMillis()
@@ -23,7 +27,8 @@ fun Timestamp.toRelativeString(): String {
     }
 }
 
-fun Timestamp.toDisplayDate(): String = displayDateFormat.format(toDate())
+fun Timestamp.toDisplayDate(): String =
+    displayDateFormatter.format(Instant.ofEpochMilli(toDate().time))
 
 fun Timestamp.isOverdue(): Boolean {
     val deadlineEnd = Calendar.getInstance().apply {
@@ -35,4 +40,5 @@ fun Timestamp.isOverdue(): Boolean {
     return deadlineEnd < System.currentTimeMillis()
 }
 
-fun Date.toDisplayDate(): String = displayDateFormat.format(this)
+fun Date.toDisplayDate(): String =
+    displayDateFormatter.format(Instant.ofEpochMilli(time))

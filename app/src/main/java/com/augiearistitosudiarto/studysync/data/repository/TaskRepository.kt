@@ -10,6 +10,7 @@ interface TaskRepository {
     fun observeColumnsWithTasks(groupId: String): Flow<Resource<List<ColumnWithTasks>>>
     fun observeTask(groupId: String, columnId: String, taskId: String): Flow<Resource<Task>>
     fun createColumn(groupId: String, column: BoardColumn): Flow<Resource<Unit>>
+    fun createDefaultColumns(groupId: String, columns: List<BoardColumn>): Flow<Resource<Unit>>
     fun createTask(groupId: String, columnId: String, task: Task): Flow<Resource<Task>>
     fun updateTask(groupId: String, columnId: String, task: Task): Flow<Resource<Unit>>
     fun moveTask(

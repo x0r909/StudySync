@@ -1,0 +1,55 @@
+# Built application files
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Java / Kotlin class files
+*.class
+
+# Gradle
+.gradle/
+build/
+**/build/
+
+# Local configuration (SDK path, etc.)
+local.properties
+
+# Android Studio / IntelliJ IDEA
+*.iml
+.idea/
+
+# Kotlin
+.kotlin/
+
+# Android NDK / native build
+.externalNativeBuild/
+.cxx/
+
+# Screenshots from Android Studio
+captures/
+
+# Keystores and signing (never commit)
+*.jks
+*.keystore
+app/keystores/
+
+# macOS
+.DS_Store
+
+# Firebase CLI
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+database-debug.log
+pubsub-debug.log
+
+# Firebase Cloud Functions
+functions/node_modules/
+functions/.runtimeconfig.json
+
+# Environment / secrets
+.env
+.env.*
+!.env.example

@@ -7,14 +7,12 @@ import com.augiearistitosudiarto.studysync.data.model.TaskPriority
 import com.augiearistitosudiarto.studysync.data.model.User
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.FieldValue
 
 fun DocumentSnapshot.toUser(): User = User(
     uid = id,
     name = getString("name").orEmpty(),
     email = getString("email").orEmpty(),
     photoUrl = getString("photoUrl"),
-    fcmToken = getString("fcmToken"),
     createdAt = getTimestamp("createdAt") ?: Timestamp.now(),
 )
 
@@ -55,7 +53,6 @@ fun User.toMap(): Map<String, Any?> = mapOf(
     "name" to name,
     "email" to email,
     "photoUrl" to photoUrl,
-    "fcmToken" to fcmToken,
     "createdAt" to createdAt,
 )
 
@@ -89,4 +86,3 @@ fun Task.toMap(): Map<String, Any?> = mapOf(
     "updatedAt" to updatedAt,
 )
 
-fun fieldUpdatedAt(): Map<String, Any> = mapOf("updatedAt" to FieldValue.serverTimestamp())

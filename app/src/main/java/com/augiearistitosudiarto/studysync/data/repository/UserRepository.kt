@@ -10,7 +10,12 @@ import javax.inject.Singleton
 interface UserRepository {
     fun getUser(uid: String): Flow<Resource<User>>
     fun updateUser(user: User): Flow<Resource<Unit>>
+
+    /** Menulis token FCM ke koleksi privat; dibaca Cloud Functions saat kirim push. */
     suspend fun updateFcmToken(uid: String, token: String)
+
+    /** Menghapus data privat (termasuk token) saat user logout. */
+    suspend fun clearFcmToken(uid: String)
 }
 
 @Singleton
@@ -24,5 +29,9 @@ class UserRepositoryImpl @Inject constructor(
 
     override suspend fun updateFcmToken(uid: String, token: String) {
         userSource.updateFcmToken(uid, token)
+    }
+
+    override suspend fun clearFcmToken(uid: String) {
+        userSource.clearFcmToken(uid)
     }
 }

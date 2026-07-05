@@ -56,6 +56,7 @@ fun ProfileScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var name by remember { mutableStateOf("") }
     var photoUri by remember { mutableStateOf<Uri?>(null) }
+    var profileInitialized by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
 
     val imagePicker = rememberLauncherForActivityResult(
@@ -63,8 +64,9 @@ fun ProfileScreen(
     ) { uri -> photoUri = uri }
 
     LaunchedEffect(userState) {
-        if (userState is Resource.Success) {
+        if (userState is Resource.Success && !profileInitialized) {
             name = (userState as Resource.Success).data.name
+            profileInitialized = true
         }
     }
 

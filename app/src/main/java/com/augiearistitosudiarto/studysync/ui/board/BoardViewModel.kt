@@ -10,8 +10,8 @@ import com.augiearistitosudiarto.studysync.data.model.Group
 import com.augiearistitosudiarto.studysync.data.model.Task
 import com.augiearistitosudiarto.studysync.data.model.TaskPriority
 import com.augiearistitosudiarto.studysync.data.model.User
-import com.augiearistitosudiarto.studysync.domain.usecase.group.GetGroupMembersUseCase
-import com.augiearistitosudiarto.studysync.domain.usecase.group.GetGroupUseCase
+import com.augiearistitosudiarto.studysync.domain.usecase.group.ObserveGroupMembersUseCase
+import com.augiearistitosudiarto.studysync.domain.usecase.group.ObserveGroupUseCase
 import com.augiearistitosudiarto.studysync.domain.usecase.task.CreateColumnUseCase
 import com.augiearistitosudiarto.studysync.domain.usecase.task.CreateTaskUseCase
 import com.augiearistitosudiarto.studysync.domain.usecase.task.DeleteColumnUseCase
@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -33,8 +34,8 @@ import javax.inject.Inject
 class BoardViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val observeBoardUseCase: ObserveBoardUseCase,
-    private val getGroupUseCase: GetGroupUseCase,
-    private val getGroupMembersUseCase: GetGroupMembersUseCase,
+    private val observeGroupUseCase: ObserveGroupUseCase,
+    private val observeGroupMembersUseCase: ObserveGroupMembersUseCase,
     private val createTaskUseCase: CreateTaskUseCase,
     private val moveTaskUseCase: MoveTaskUseCase,
     private val createColumnUseCase: CreateColumnUseCase,
@@ -43,19 +44,20 @@ class BoardViewModel @Inject constructor(
 
     private val groupId: String = checkNotNull(savedStateHandle["groupId"])
 
-    private val groupRefreshKey = MutableStateFlow(0)
-    private val boardRefreshKey = MutableStateFlow(0)
+    private val groupRetryKey = MutableStateFlow(0)
+    private val boardRetryKey = MutableStateFlow(0)
 
-    val boardState: StateFlow<Resource<List<ColumnWithTasks>>> = boardRefreshKey
+    val boardState: StateFlow<Resource<List<ColumnWithTasks>>> = boardRetryKey
         .flatMapLatest { observeBoardUseCase(groupId) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Resource.Loading)
 
-    val group: StateFlow<Resource<Group>> = groupRefreshKey
-        .flatMapLatest { getGroupUseCase(groupId) }
+    val group: StateFlow<Resource<Group>> = groupRetryKey
+        .flatMapLatest { observeGroupUseCase(groupId) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Resource.Loading)
 
-    private val _members = MutableStateFlow<List<User>>(emptyList())
-    val members: StateFlow<List<User>> = _members.asStateFlow()
+    val members: StateFlow<List<User>> = observeGroupMembersUseCase(groupId)
+        .map { result -> (result as? Resource.Success)?.data.orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _isCreatingTask = MutableStateFlow(false)
     val isCreatingTask: StateFlow<Boolean> = _isCreatingTask.asStateFlow()
@@ -65,26 +67,6 @@ class BoardViewModel @Inject constructor(
 
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
-
-    init {
-        viewModelScope.launch {
-            group.collect { groupResult ->
-                when (groupResult) {
-                    is Resource.Success -> {
-                        getGroupMembersUseCase(groupResult.data.members).collect { membersResult ->
-                            when (membersResult) {
-                                is Resource.Success -> _members.value = membersResult.data
-                                is Resource.Error -> _error.value = membersResult.userMessage("Gagal memuat anggota")
-                                is Resource.Loading -> Unit
-                            }
-                        }
-                    }
-                    is Resource.Error -> _members.value = emptyList()
-                    is Resource.Loading -> Unit
-                }
-            }
-        }
-    }
 
     fun openCreateTaskSheet(columnId: String) {
         clearError()
@@ -142,7 +124,10 @@ class BoardViewModel @Inject constructor(
     }
 
     fun addColumn(name: String) {
-        val order = (boardState.value as? Resource.Success)?.data?.size ?: 0
+        val order = when (val state = boardState.value) {
+            is Resource.Success -> state.data.size
+            else -> 0
+        }
         viewModelScope.launch {
             createColumnUseCase(groupId, name, order).collect { result ->
                 if (result is Resource.Error) {
@@ -162,12 +147,12 @@ class BoardViewModel @Inject constructor(
         }
     }
 
-    fun refresh() {
-        groupRefreshKey.update { it + 1 }
-        boardRefreshKey.update { it + 1 }
-    }
-
     fun clearError() {
         _error.value = null
+    }
+
+    fun refresh() {
+        groupRetryKey.update { it + 1 }
+        boardRetryKey.update { it + 1 }
     }
 }

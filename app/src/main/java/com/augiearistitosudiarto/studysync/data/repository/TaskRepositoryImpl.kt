@@ -26,6 +26,9 @@ class TaskRepositoryImpl @Inject constructor(
     override fun createColumn(groupId: String, column: BoardColumn): Flow<Resource<Unit>> =
         taskSource.createColumn(groupId, column)
 
+    override fun createDefaultColumns(groupId: String, columns: List<BoardColumn>): Flow<Resource<Unit>> =
+        taskSource.createDefaultColumns(groupId, columns)
+
     override fun createTask(groupId: String, columnId: String, task: Task): Flow<Resource<Task>> =
         taskSource.createTask(groupId, columnId, task)
 

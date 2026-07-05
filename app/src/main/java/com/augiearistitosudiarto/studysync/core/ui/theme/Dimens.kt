@@ -9,6 +9,7 @@ object Dimens {
     val sectionGapLarge = 24.dp
     val itemGap = 8.dp
     val buttonHeight = 52.dp
+    val inviteCodeCellHeight = 52.dp
     val kanbanColumnWidth = 280.dp
     val avatarSm = 24.dp
     val avatarMd = 32.dp

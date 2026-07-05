@@ -29,8 +29,9 @@ fun SplashScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    LaunchedEffect(uiState.isLoggedIn) {
-        delay(1500)
+    LaunchedEffect(uiState.authResolved, uiState.isLoggedIn) {
+        if (!uiState.authResolved) return@LaunchedEffect
+        delay(800)
         if (uiState.isLoggedIn) {
             onNavigateToGroupList()
         } else {

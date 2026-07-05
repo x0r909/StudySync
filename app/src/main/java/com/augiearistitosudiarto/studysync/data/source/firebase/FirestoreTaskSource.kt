@@ -125,6 +125,21 @@ class FirestoreTaskSource @Inject constructor(
         }
     }
 
+    fun createDefaultColumns(groupId: String, columns: List<BoardColumn>): Flow<Resource<Unit>> = flow {
+        emit(Resource.Loading)
+        try {
+            val batch = firestore.batch()
+            columns.forEach { column ->
+                val ref = columnsRef(groupId).document()
+                batch.set(ref, column.copy(id = ref.id).toMap())
+            }
+            batch.commit().await()
+            emit(Resource.Success(Unit))
+        } catch (e: Exception) {
+            emit(resourceError("Gagal membuat kolom default", e))
+        }
+    }
+
     fun createTask(groupId: String, columnId: String, task: Task): Flow<Resource<Task>> = flow {
         emit(Resource.Loading)
         try {
@@ -182,14 +197,20 @@ class FirestoreTaskSource @Inject constructor(
     fun deleteColumn(groupId: String, columnId: String): Flow<Resource<Unit>> = flow {
         emit(Resource.Loading)
         try {
-            val tasks = tasksRef(groupId, columnId).get().await()
-            val batch = firestore.batch()
-            tasks.documents.forEach { batch.delete(it.reference) }
-            batch.delete(columnsRef(groupId).document(columnId))
-            batch.commit().await()
+            val taskDocs = tasksRef(groupId, columnId).get().await().documents
+            taskDocs.chunked(FIRESTORE_BATCH_LIMIT).forEach { chunk ->
+                val batch = firestore.batch()
+                chunk.forEach { batch.delete(it.reference) }
+                batch.commit().await()
+            }
+            columnsRef(groupId).document(columnId).delete().await()
             emit(Resource.Success(Unit))
         } catch (e: Exception) {
             emit(resourceError("Gagal menghapus kolom", e))
         }
+    }
+
+    private companion object {
+        const val FIRESTORE_BATCH_LIMIT = 499
     }
 }

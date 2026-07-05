@@ -55,6 +55,10 @@ class FirebaseAuthSource @Inject constructor(
         auth.signOut()
     }
 
+    suspend fun deleteCurrentUser() {
+        auth.currentUser?.delete()?.await()
+    }
+
     fun currentUser(): FirebaseUser? = auth.currentUser
 
     fun authStateFlow(): Flow<FirebaseUser?> = callbackFlow {

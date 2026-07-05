@@ -4,6 +4,8 @@ import com.augiearistitosudiarto.studysync.data.repository.AuthRepository
 import com.augiearistitosudiarto.studysync.data.repository.AuthRepositoryImpl
 import com.augiearistitosudiarto.studysync.data.repository.GroupRepository
 import com.augiearistitosudiarto.studysync.data.repository.GroupRepositoryImpl
+import com.augiearistitosudiarto.studysync.data.repository.StorageRepository
+import com.augiearistitosudiarto.studysync.data.repository.StorageRepositoryImpl
 import com.augiearistitosudiarto.studysync.data.repository.TaskRepository
 import com.augiearistitosudiarto.studysync.data.repository.TaskRepositoryImpl
 import com.augiearistitosudiarto.studysync.data.repository.UserRepository
@@ -33,4 +35,8 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindUserRepository(impl: UserRepositoryImpl): UserRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindStorageRepository(impl: StorageRepositoryImpl): StorageRepository
 }

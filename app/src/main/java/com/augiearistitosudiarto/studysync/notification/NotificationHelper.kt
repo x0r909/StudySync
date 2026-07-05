@@ -10,10 +10,18 @@ import androidx.core.app.NotificationCompat
 import com.augiearistitosudiarto.studysync.MainActivity
 import com.augiearistitosudiarto.studysync.R
 
+/**
+ * Utilitas tampilan notifikasi lokal untuk push notification FCM.
+ *
+ * Channel `studysync_tasks` wajib dibuat sebelum menampilkan notifikasi (Android 8+).
+ */
 object NotificationHelper {
+
+    /** ID channel notifikasi; harus sama dengan yang dipakai di [showNotification]. */
     const val CHANNEL_ID = "studysync_tasks"
     private const val CHANNEL_NAME = "Tugas StudySync"
 
+    /** Membuat notification channel saat app pertama kali dijalankan. */
     fun createNotificationChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
@@ -28,6 +36,12 @@ object NotificationHelper {
         }
     }
 
+    /**
+     * Menampilkan notifikasi di system tray.
+     *
+     * @param data Payload FCM (mis. groupId, columnId, taskId) diteruskan ke [MainActivity]
+     *             sebagai Intent extras saat user tap notifikasi.
+     */
     fun showNotification(
         context: Context,
         title: String,

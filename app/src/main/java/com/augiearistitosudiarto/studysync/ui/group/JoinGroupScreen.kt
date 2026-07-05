@@ -1,15 +1,11 @@
 package com.augiearistitosudiarto.studysync.ui.group
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -27,15 +23,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.augiearistitosudiarto.studysync.core.ui.components.AppButton
-import com.augiearistitosudiarto.studysync.core.ui.components.AppTextField
+import com.augiearistitosudiarto.studysync.core.ui.components.InviteCodeInput
 import com.augiearistitosudiarto.studysync.core.ui.components.LoadingOverlay
 import com.augiearistitosudiarto.studysync.core.ui.theme.Dimens
 
@@ -47,8 +39,7 @@ fun JoinGroupScreen(
     viewModel: GroupViewModel = hiltViewModel(),
 ) {
     val joinState by viewModel.joinGroupState.collectAsStateWithLifecycle()
-    val codeChars = remember { mutableStateOf(List(6) { "" }) }
-    val focusRequesters = remember { List(6) { FocusRequester() } }
+    var inviteCode by remember { mutableStateOf("") }
     val colors = MaterialTheme.colorScheme
 
     LaunchedEffect(joinState.successGroup) {
@@ -84,43 +75,25 @@ fun JoinGroupScreen(
                 color = colors.onSurfaceVariant,
             )
             Spacer(modifier = Modifier.height(Dimens.sectionGapLarge))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+            InviteCodeInput(
+                code = inviteCode,
+                onCodeChange = { inviteCode = it },
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                codeChars.value.forEachIndexed { index, char ->
-                    AppTextField(
-                        value = char,
-                        onValueChange = { value ->
-                            val input = value.uppercase().take(1)
-                            val newList = codeChars.value.toMutableList()
-                            newList[index] = input
-                            codeChars.value = newList
-                            if (input.isNotEmpty() && index < 5) {
-                                focusRequesters[index + 1].requestFocus()
-                            }
-                        },
-                        label = "",
-                        modifier = Modifier
-                            .width(48.dp)
-                            .focusRequester(focusRequesters[index]),
-                        singleLine = true,
-                        fillMaxWidth = false,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-                    )
-                }
-            }
+            )
             joinState.error?.let {
                 Spacer(modifier = Modifier.height(Dimens.sectionGap))
-                Text(text = it, color = colors.error)
+                Text(
+                    text = it,
+                    color = colors.error,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
             Spacer(modifier = Modifier.height(Dimens.sectionGapLarge))
-            val fullCode = codeChars.value.joinToString("")
             AppButton(
                 text = "Gabung",
-                onClick = { viewModel.joinGroup(fullCode) },
-                enabled = fullCode.length == 6 && !joinState.isLoading,
+                onClick = { viewModel.joinGroup(inviteCode) },
+                enabled = inviteCode.length == 6 && !joinState.isLoading,
             )
             LoadingOverlay(isLoading = joinState.isLoading)
         }

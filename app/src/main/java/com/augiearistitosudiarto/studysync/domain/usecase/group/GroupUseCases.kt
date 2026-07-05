@@ -11,6 +11,7 @@ import com.google.firebase.Timestamp
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import javax.inject.Inject
 import kotlin.random.Random
 
@@ -40,34 +41,27 @@ class CreateGroupUseCase @Inject constructor(
             updatedAt = Timestamp.now(),
         )
 
-        return groupRepository.createGroup(group).flatMapLatest { result ->
-            when (result) {
-                is Resource.Success -> createDefaultColumns(result.data)
-                is Resource.Error -> flow { emit(Resource.Error(result.message, result.throwable)) }
-                is Resource.Loading -> flow { emit(Resource.Loading) }
-            }
-        }
-    }
-
-    private fun createDefaultColumns(group: Group): Flow<Resource<Group>> {
         val defaultColumns = listOf(
             BoardColumn(name = "To Do", order = 0),
             BoardColumn(name = "In Progress", order = 1),
             BoardColumn(name = "Done", order = 2),
         )
-        return flow {
-            emit(Resource.Loading)
-            try {
-                defaultColumns.forEach { column ->
-                    taskRepository.createColumn(group.id, column).collect { colResult ->
-                        if (colResult is Resource.Error) {
-                            throw colResult.throwable ?: Exception(colResult.message)
+
+        return groupRepository.createGroup(group).flatMapLatest { result ->
+            when (result) {
+                is Resource.Success -> taskRepository.createDefaultColumns(result.data.id, defaultColumns)
+                    .flatMapLatest { columnResult ->
+                        when (columnResult) {
+                            is Resource.Success -> flowOf(Resource.Success(result.data))
+                            is Resource.Error -> flow {
+                                groupRepository.deleteGroup(result.data.id, result.data.inviteCode).collect { }
+                                emit(Resource.Error(columnResult.message, columnResult.throwable))
+                            }
+                            is Resource.Loading -> flowOf(Resource.Loading)
                         }
                     }
-                }
-                emit(Resource.Success(group))
-            } catch (e: Exception) {
-                emit(Resource.Error(e.message ?: "Gagal membuat kolom default", e))
+                is Resource.Error -> flowOf(Resource.Error(result.message, result.throwable))
+                is Resource.Loading -> flowOf(Resource.Loading)
             }
         }
     }
@@ -91,23 +85,23 @@ class JoinGroupUseCase @Inject constructor(
                 is Resource.Success -> {
                     val group = result.data
                     if (uid in group.members) {
-                        flow { emit(Resource.Success(group)) }
+                        flowOf(Resource.Success(group))
                     } else {
                         groupRepository.joinGroup(group.id, uid).flatMapLatest { joinResult ->
                             when (joinResult) {
-                                is Resource.Success -> flow {
-                                    emit(Resource.Success(group.copy(members = group.members + uid)))
-                                }
-                                is Resource.Error -> flow {
-                                    emit(Resource.Error(joinResult.message, joinResult.throwable))
-                                }
-                                is Resource.Loading -> flow { emit(Resource.Loading) }
+                                is Resource.Success -> flowOf(
+                                    Resource.Success(group.copy(members = group.members + uid)),
+                                )
+                                is Resource.Error -> flowOf(
+                                    Resource.Error(joinResult.message, joinResult.throwable),
+                                )
+                                is Resource.Loading -> flowOf(Resource.Loading)
                             }
                         }
                     }
                 }
-                is Resource.Error -> flow { emit(Resource.Error(result.message, result.throwable)) }
-                is Resource.Loading -> flow { emit(Resource.Loading) }
+                is Resource.Error -> flowOf(Resource.Error(result.message, result.throwable))
+                is Resource.Loading -> flowOf(Resource.Loading)
             }
         }
     }
@@ -124,22 +118,29 @@ class GetGroupsUseCase @Inject constructor(
     }
 }
 
-class GetGroupUseCase @Inject constructor(
+class ObserveGroupUseCase @Inject constructor(
     private val groupRepository: GroupRepository,
 ) {
     operator fun invoke(groupId: String): Flow<Resource<Group>> =
-        groupRepository.getGroup(groupId)
+        groupRepository.observeGroup(groupId)
 }
 
-class InviteMemberUseCase @Inject constructor(
+class ObserveGroupMembersUseCase @Inject constructor(
     private val groupRepository: GroupRepository,
 ) {
-    operator fun invoke(groupId: String): Flow<Resource<String>> =
-        groupRepository.getGroup(groupId).flatMapLatest { result ->
-            when (result) {
-                is Resource.Success -> flow { emit(Resource.Success(result.data.inviteCode)) }
-                is Resource.Error -> flow { emit(Resource.Error(result.message, result.throwable)) }
-                is Resource.Loading -> flow { emit(Resource.Loading) }
+    operator fun invoke(groupId: String): Flow<Resource<List<User>>> =
+        groupRepository.observeGroup(groupId).flatMapLatest { groupResult ->
+            when (groupResult) {
+                is Resource.Success -> {
+                    val members = groupResult.data.members
+                    if (members.isEmpty()) {
+                        flowOf(Resource.Success(emptyList()))
+                    } else {
+                        groupRepository.getGroupMembers(members)
+                    }
+                }
+                is Resource.Error -> flowOf(Resource.Error(groupResult.message, groupResult.throwable))
+                is Resource.Loading -> flowOf(Resource.Loading)
             }
         }
 }

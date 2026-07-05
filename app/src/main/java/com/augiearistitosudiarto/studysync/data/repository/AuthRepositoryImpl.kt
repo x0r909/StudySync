@@ -41,7 +41,10 @@ class AuthRepositoryImpl @Inject constructor(
                         when (createResult) {
                             is Resource.Loading -> emit(Resource.Loading)
                             is Resource.Success -> emit(Resource.Success(user))
-                            is Resource.Error -> emit(Resource.Error(createResult.message, createResult.throwable))
+                            is Resource.Error -> {
+                                runCatching { authSource.deleteCurrentUser() }
+                                emit(Resource.Error(createResult.message, createResult.throwable))
+                            }
                         }
                     }
                 }

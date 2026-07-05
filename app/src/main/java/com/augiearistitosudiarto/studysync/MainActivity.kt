@@ -15,14 +15,23 @@ import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import com.augiearistitosudiarto.studysync.core.navigation.AppNavHost
 import com.augiearistitosudiarto.studysync.core.ui.theme.StudySyncTheme
+import com.augiearistitosudiarto.studysync.notification.FcmTokenManager
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
+    @Inject lateinit var fcmTokenManager: FcmTokenManager
+
+    /** Re-sync FCM token setelah user mengizinkan notifikasi (Android 13+). */
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { /* handled silently */ }
+    ) { granted ->
+        if (granted) {
+            fcmTokenManager.syncTokenForCurrentUser()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,6 +49,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Meminta izin POST_NOTIFICATIONS di Android 13 (API 33) ke atas. */
     private fun requestNotificationPermissionIfNeeded() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(

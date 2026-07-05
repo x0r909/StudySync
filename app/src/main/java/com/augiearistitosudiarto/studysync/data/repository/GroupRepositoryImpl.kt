@@ -18,11 +18,14 @@ class GroupRepositoryImpl @Inject constructor(
     override fun createGroup(group: Group): Flow<Resource<Group>> =
         groupSource.createGroup(group)
 
+    override fun deleteGroup(groupId: String, inviteCode: String): Flow<Resource<Unit>> =
+        groupSource.deleteGroup(groupId, inviteCode)
+
     override fun getGroupsByMember(uid: String): Flow<Resource<List<Group>>> =
         groupSource.getGroupsByMember(uid)
 
-    override fun getGroup(groupId: String): Flow<Resource<Group>> =
-        groupSource.getGroup(groupId)
+    override fun observeGroup(groupId: String): Flow<Resource<Group>> =
+        groupSource.observeGroup(groupId)
 
     override fun getGroupByInviteCode(code: String): Flow<Resource<Group>> =
         groupSource.getGroupByInviteCode(code)

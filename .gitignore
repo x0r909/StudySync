@@ -49,6 +49,10 @@ pubsub-debug.log
 functions/node_modules/
 functions/.runtimeconfig.json
 
+# Firebase Android config (contains API keys — never commit)
+app/google-services.json
+!app/google-services.json.example
+
 # Environment / secrets
 .env
 .env.*

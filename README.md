@@ -61,7 +61,13 @@ storage.rules       # Storage security rules
    cd StudySync
    ```
 
-2. Add `app/google-services.json` from the Firebase console (Project settings → Your apps → Android).
+2. Add `app/google-services.json` (not committed to git — contains API keys):
+
+   - Firebase Console → Project settings → Your apps → Android → **Download google-services.json**
+   - Save it as `app/google-services.json`
+   - See `app/google-services.json.example` for the expected file structure
+
+   If this file was ever committed publicly, rotate/restrict the API key in [Google Cloud Console](https://console.cloud.google.com/apis/credentials) before continuing.
 
 3. Add the debug keystore (not committed to git):
 
